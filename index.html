@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Kuis Kosakata Jepang N5</title>
+<style>
+:root {
+  --bg: #f3f5f8; --card: #fff; --text: #1b2433; --muted: #5a6678; --line: #cfd6e0;
+  --accent: #27468f; --on-accent: #fff;
+  --ok: #14713f; --ok-bg: #e2f4e9; --bad: #b3261e; --bad-bg: #fce9e7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121722; --card: #1c2331; --text: #edf0f6; --muted: #a7b1c2; --line: #3b465a;
+    --accent: #a9c0ff; --on-accent: #14203f;
+    --ok: #7edba4; --ok-bg: #17382a; --bad: #ffaaa2; --bad-bg: #45211f;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.5;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+}
+main {
+  max-width: 34rem; min-height: 100vh; min-height: 100dvh; margin: 0 auto;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column;
+}
+h1 { font-size: 1.05rem; margin: 0; }
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+progress { width: 100%; height: 6px; margin: .6rem 0 1.25rem; appearance: none; border: 0; border-radius: 3px; background: var(--line); overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--accent); }
+progress::-moz-progress-bar { background: var(--accent); }
+h2 { font-size: 1.05rem; font-weight: 500; margin: 0; }
+h2:focus { outline: none; }
+.word { display: block; font-size: 2rem; font-weight: 700; line-height: 1.4; margin-top: .35rem; }
+.word.long { font-size: 1.5rem; }
+.kana { color: var(--muted); margin: 0; min-height: 1.5em; }
+.options { display: grid; gap: .6rem; margin: 1rem 0; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; border-radius: 12px; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.option {
+  display: flex; justify-content: space-between; align-items: center; gap: .75rem;
+  min-height: 54px; padding: .7rem 1rem; text-align: left; font-size: 1.1rem;
+  background: var(--card); border: 2px solid var(--line);
+}
+.option:disabled { cursor: default; color: var(--muted); }
+.option.ok { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+.option.bad { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); font-weight: 600; }
+.option span:last-child { font-size: .9rem; white-space: nowrap; }
+.feedback { border-radius: 12px; padding: .8rem 1rem; }
+.feedback:empty { display: none; }
+.feedback.ok { background: var(--ok-bg); }
+.feedback.bad { background: var(--bad-bg); }
+.feedback strong { display: block; }
+.feedback.ok strong { color: var(--ok); }
+.feedback.bad strong { color: var(--bad); }
+.feedback p { margin: .2rem 0 0; }
+.bottom { position: sticky; bottom: 0; margin-top: auto; padding: .75rem 0 calc(.25rem + env(safe-area-inset-bottom)); background: var(--bg); }
+.primary { width: 100%; min-height: 54px; border: 0; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 1.1rem; }
+.score { font-size: 4rem; font-weight: 700; line-height: 1.1; margin: 1.5rem 0 .25rem; font-variant-numeric: tabular-nums; }
+.score small { font-size: 1.75rem; color: var(--muted); font-weight: 500; }
+.review { list-style: none; padding: 0; margin: .5rem 0 1rem; }
+.review li { padding: .7rem 0; border-top: 1px solid var(--line); }
+.review b { display: block; }
+h3 { font-size: 1rem; margin: 1.5rem 0 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>Kuis Kosakata N5</h1><span class="count" id="count"></span></div>
+  <progress id="progress" max="10" value="0" aria-label="Soal yang sudah dijawab"></progress>
+
+  <section id="quiz">
+    <h2 id="question" tabindex="-1"></h2>
+    <p class="kana" id="kana" lang="ja"></p>
+    <div class="options" id="options"></div>
+    <div class="feedback" id="feedback" role="status"></div>
+  </section>
+
+  <section id="result" hidden>
+    <h2 id="resultTitle" tabindex="-1">Skor kamu</h2>
+    <p class="score" id="score"></p>
+    <p id="message"></p>
+    <div id="reviewBox"><h3>Yang perlu diulang</h3><ul class="review" id="review"></ul></div>
+  </section>
+
+  <div class="bottom" id="bottom" hidden><button class="primary" id="next" type="button"></button></div>
+</main>
+
+<script>
+// Untuk mengganti soal: options[0] SELALU jawaban benar (pilihan diacak saat tampil).
+// ja: true berarti pilihannya berbahasa Jepang.
+const QUESTIONS = [
+  { ask: "Apa arti kata ini?", word: "食べる", kana: "たべる",
+    options: ["makan", "minum", "tidur", "membaca"],
+    why: "食べる (taberu) = makan. Contoh: ごはんを食べる, makan nasi." },
+  { ask: "Apa arti kata ini?", word: "水", kana: "みず",
+    options: ["air", "api", "pohon", "gunung"],
+    why: "水 (mizu) = air, biasanya air dingin atau air biasa. Air panas disebut お湯 (oyu)." },
+  { ask: "Apa arti kata ini?", word: "先生", kana: "せんせい",
+    options: ["guru", "murid", "teman", "pegawai kantor"],
+    why: "先生 (sensei) = guru. Dokter juga dipanggil sensei. Murid adalah 学生 (gakusei)." },
+  { ask: "Apa arti kata ini?", word: "駅", kana: "えき",
+    options: ["stasiun", "bandara", "rumah sakit", "sekolah"],
+    why: "駅 (eki) = stasiun kereta. Contoh: 東京駅 (Tōkyō-eki), Stasiun Tokyo." },
+  { ask: "Apa arti 高い dalam kalimat ini?", word: "このかばんは高いです。", kana: "このかばんは たかいです。",
+    options: ["mahal", "murah", "baru", "ringan"],
+    why: "高い (takai) bisa berarti mahal atau tinggi. Untuk tas (かばん), artinya mahal. Lawannya 安い (yasui), murah." },
+  { ask: "Apa bahasa Jepangnya?", word: "kemarin", id: true, ja: true,
+    options: ["きのう", "きょう", "あした", "まいにち"],
+    why: "きのう (kinō) = kemarin. きょう = hari ini, あした = besok, まいにち = setiap hari." },
+  { ask: "Pilih kata yang tepat untuk melengkapi kalimat.", word: "まいあさ コーヒーを ＿＿。", ja: true,
+    options: ["のみます", "たべます", "ききます", "かきます"],
+    why: "のみます (nomimasu) = minum. Artinya: “Setiap pagi saya minum kopi.”" },
+  { ask: "Apa lawan kata ini?", word: "新しい", kana: "あたらしい", ja: true,
+    options: ["古い（ふるい）", "小さい（ちいさい）", "安い（やすい）", "長い（ながい）"],
+    why: "新しい (atarashii) = baru, lawannya 古い (furui) = lama atau usang. Furui dipakai untuk benda, bukan umur orang." },
+  { ask: "Pilih kata bantu bilangan yang tepat.", word: "本を 三＿＿ 買いました。", kana: "ほんを さん＿＿ かいました。", ja: true,
+    options: ["さつ", "まい", "だい", "にん"],
+    why: "さつ (satsu) untuk buku: “Saya membeli tiga buku.” まい untuk benda tipis, だい untuk mesin/kendaraan, にん untuk orang." },
+  { ask: "Apa bahasa Jepangnya?", word: "kaki", id: true, ja: true,
+    options: ["あし", "て", "め", "みみ"],
+    why: "あし (ashi) = kaki. て = tangan, め = mata, みみ = telinga." }
+];
+
+const $ = id => document.getElementById(id);
+let order, index, score, wrong;
+
+function shuffle(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function el(tag, text, cls, lang) {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  if (cls) e.className = cls;
+  if (lang) e.lang = lang;
+  return e;
+}
+
+function start() {
+  order = shuffle(QUESTIONS);
+  index = 0; score = 0; wrong = [];
+  $("progress").max = order.length;
+  $("quiz").hidden = false;
+  $("result").hidden = true;
+  showQuestion();
+}
+
+function showQuestion() {
+  const q = order[index];
+  $("count").textContent = `Soal ${index + 1} dari ${order.length}`;
+  $("progress").value = index;
+  $("question").replaceChildren(q.ask + " ",
+    el("span", q.word, q.word.length > 8 ? "word long" : "word", q.id ? "id" : "ja"));
+  $("kana").textContent = q.kana || "";
+  $("kana").hidden = !q.kana;
+  $("options").replaceChildren(...shuffle(q.options).map(text => {
+    const b = el("button", "", "option");
+    b.type = "button";
+    b.dataset.value = text;
+    b.append(el("span", text, "", q.ja ? "ja" : "id"), el("span", ""));
+    b.onclick = () => answer(b);
+    return b;
+  }));
+  $("feedback").className = "feedback";
+  $("feedback").replaceChildren();
+  $("bottom").hidden = true;
+  window.scrollTo(0, 0);
+}
+
+function answer(chosen) {
+  const q = order[index], right = q.options[0];
+  const ok = chosen.dataset.value === right;
+  if (ok) score++; else wrong.push(q);
+  for (const b of $("options").children) {
+    b.disabled = true;
+    if (b.dataset.value === right) {
+      b.classList.add("ok");
+      b.lastChild.textContent = ok ? "✓ Benar" : "✓ Jawaban";
+    } else if (b === chosen) {
+      b.classList.add("bad");
+      b.lastChild.textContent = "✗ Salah";
+    }
+  }
+  $("progress").value = index + 1;
+  $("feedback").className = "feedback " + (ok ? "ok" : "bad");
+  $("feedback").replaceChildren(
+    el("strong", ok ? "Benar!" : `Salah. Jawabannya: ${right}`), el("p", q.why));
+  $("next").textContent = index + 1 < order.length ? "Soal berikutnya" : "Lihat skor";
+  $("bottom").hidden = false;
+  $("next").focus({ preventScroll: true });
+  // Di layar pendek, pastikan penjelasan tidak tertutup tombol.
+  const hiddenBy = $("feedback").getBoundingClientRect().bottom + 8 - $("bottom").getBoundingClientRect().top;
+  if (hiddenBy > 0) window.scrollBy(0, hiddenBy);
+}
+
+function showResult() {
+  const total = order.length;
+  $("quiz").hidden = true;
+  $("result").hidden = false;
+  $("count").textContent = "Selesai";
+  $("score").replaceChildren(String(score), el("small", ` / ${total}`));
+  $("message").textContent =
+    score === total ? "Semua benar. Kosakata ini sudah kamu kuasai!" :
+    score >= total * 0.7 ? "Bagus! Tinggal sedikit lagi." :
+    "Baca lagi penjelasan di bawah, lalu coba ulangi.";
+  $("reviewBox").hidden = !wrong.length;
+  $("review").replaceChildren(...wrong.map(q => {
+    const li = el("li", "");
+    li.append(el("b", `${q.word} → ${q.options[0]}`), el("span", q.why));
+    return li;
+  }));
+  $("next").textContent = "Ulangi";
+  window.scrollTo(0, 0);
+  $("resultTitle").focus({ preventScroll: true });
+}
+
+$("next").onclick = () => {
+  if (!$("result").hidden) start();
+  else if (++index < order.length) showQuestion();
+  else return showResult();
+  $("question").focus({ preventScroll: true });
+};
+
+start();
+</script>
+</body>
+</html>
